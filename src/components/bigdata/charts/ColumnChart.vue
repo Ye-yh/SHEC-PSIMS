@@ -6,9 +6,11 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted, watch, PropType } from 'vue'
+import { defineComponent, ref, onMounted, watch } from 'vue'
+import type { PropType } from 'vue'
 import * as echarts from 'echarts/core'
-import { BarChart, BarSeriesOption } from 'echarts/charts'
+import { BarChart } from 'echarts/charts'
+import type { BarSeriesOption } from 'echarts/charts'
 import { 
   TitleComponent, 
   TooltipComponent, 

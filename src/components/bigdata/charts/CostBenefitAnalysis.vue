@@ -1,4 +1,3 @@
-<!-- filepath: e:\vuework\SHEC-PSIMS\SHEC-PSIMS\src\components\bigdata\charts\CostBenefitAnalysis.vue -->
 <template>
   <div class="cost-benefit-card">
     <div class="card-header">
@@ -12,7 +11,18 @@
       </div>
     </div>
     
-    <div class="card-content">
+    <div v-if="loading" class="loading-container">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">加载中...</div>
+    </div>
+
+    <div v-else-if="error" class="error-container">
+      <div class="error-icon">!</div>
+      <div class="error-message">{{ errorMessage }}</div>
+      <button @click="fetchFinancialData" class="retry-button">重试</button>
+    </div>
+    
+    <div v-else class="card-content">
       <!-- 核心指标 -->
       <div class="key-metrics">
         <div class="metric-item">
@@ -31,10 +41,10 @@
         </div>
       </div>
       
-      <!-- 简化图表 -->
+      <!-- 图表 -->
       <div class="chart-container" ref="chartContainer"></div>
       
-      <!-- 简化成本细分 -->
+      <!-- 成本细分 -->
       <div class="cost-breakdown">
         <h4 class="breakdown-title">成本细分</h4>
         <div class="breakdown-items">
@@ -46,7 +56,7 @@
             <div class="item-name">
               <span 
                 class="color-dot" 
-                :style="{ backgroundColor: costColors[index % costColors.length] }"
+                :style="{ backgroundColor: item.colorCode || costColors[index % costColors.length] }"
               ></span>
               {{ item.name }}
             </div>
@@ -60,8 +70,27 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted, computed } from 'vue';
-import * as echarts from 'echarts';
+import { defineComponent, ref, onMounted, computed, onBeforeUnmount, nextTick, watch } from 'vue';
+import * as echarts from 'echarts/core';
+import { BarChart } from 'echarts/charts';
+import { 
+  GridComponent, 
+  TooltipComponent,
+  LegendComponent,
+  TitleComponent
+} from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import { getFinancialSummary } from '@/api/bigdata/finance';
+
+// 注册必需的组件
+echarts.use([
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  TitleComponent,
+  BarChart,
+  CanvasRenderer
+]);
 
 export default defineComponent({
   name: 'CostBenefitAnalysis',
@@ -76,19 +105,22 @@ export default defineComponent({
     let chart: echarts.ECharts | null = null;
     
     const selectedPeriod = ref('month');
+    const loading = ref(false);
+    const error = ref(false);
+    const errorMessage = ref('');
     
-    // 基础数据 - 实际应用中应该从API获取
-    const totalRevenue = ref(1250000);
-    const totalCost = ref(850000);
-    const costBreakdown = ref([
-      { name: '人力成本', value: 480000 },
-      { name: '设备投入', value: 180000 },
-      { name: '药品耗材', value: 110000 },
-      { name: '其他', value: 80000 }
-    ]);
+    // 财务数据
+    const totalRevenue = ref(0);
+    const totalCost = ref(0);
+    const costBreakdown = ref<Array<{name: string, value: number, colorCode?: string}>>([]);
+    const monthlyData = ref<Array<{month: string, revenue: number, cost: number}>>([]);
     
     // 计算ROI
-    const roi = computed(() => ((totalRevenue.value - totalCost.value) / totalCost.value) * 100);
+    const roi = computed(() => {
+      if (totalCost.value === 0) return 0;
+      return ((totalRevenue.value - totalCost.value) / totalCost.value) * 100;
+    });
+    
     const formattedROI = computed(() => `${roi.value.toFixed(1)}%`);
     
     // 基础图表颜色
@@ -103,33 +135,241 @@ export default defineComponent({
         maximumFractionDigits: 0
       }).format(value);
     };
+    // 添加周期变化处理函数
+    const handlePeriodChange = () => {
+      console.log('周期切换为:', selectedPeriod.value);
+      
+      // 先设置加载状态
+      loading.value = true;
+      
+      // 获取数据
+      fetchFinancialData()
+        .catch(() => {})  // 错误已在 fetchFinancialData 中处理
+        .finally(() => {
+          // 无论成功失败，都尝试重新渲染图表
+          nextTick(() => {
+            // 确保DOM更新后再操作
+            forceReinitChart();
+          });
+        });
+    };
+
+    // 强制重新初始化图表
+    const forceReinitChart = () => {
+      console.log('强制重新初始化图表');
+      
+      // 确保销毁旧实例
+      if (chart) {
+        try {
+          chart.dispose();
+        } catch (e) {
+          console.error('销毁图表失败:', e);
+        }
+        chart = null;
+      }
+      
+      // 稍微延迟初始化，确保 DOM 已更新
+      setTimeout(() => {
+        if (!chartContainer.value) {
+          console.error('图表容器不存在');
+          return;
+        }
+        
+        try {
+          // 创建新图表实例
+          chart = echarts.init(chartContainer.value);
+          console.log('图表重新初始化成功');
+          
+          // 更新图表数据
+          updateChart();
+          
+          // 额外的保险措施 - 重设尺寸
+          setTimeout(() => {
+            if (chart) chart.resize();
+          }, 50);
+        } catch (e) {
+          console.error('重新初始化图表失败:', e);
+        }
+      }, 100);
+    };
+    // 获取财务数据
+    const fetchFinancialData = async () => {
+      loading.value = true;
+      error.value = false;
+      
+      try {
+        const response = await getFinancialSummary(selectedPeriod.value);
+        console.log('API响应:', response);
+        
+        // 处理API响应
+        const res = response.data;
+        
+        // 判断请求是否成功
+        if (res.code === 0 && res.data) {
+          // 更新财务数据
+          totalRevenue.value = Number(res.data.totalRevenue || 0);
+          totalCost.value = Number(res.data.totalCost || 0);
+          
+          // 更新成本细分，确保数据存在
+          costBreakdown.value = Array.isArray(res.data.costBreakdown) ? 
+            res.data.costBreakdown.map((item: any) => ({
+              name: item.name || '',
+              value: Number(item.value || 0),
+              colorCode: item.colorCode || ''
+            })) : [];
+          
+          // 更新月度趋势数据，确保数据存在
+          monthlyData.value = Array.isArray(res.data.trends) ? 
+            res.data.trends.map((item: any) => ({
+              month: item.month || '',
+              revenue: Number(item.revenue || 0),
+              cost: Number(item.cost || 0)
+            })) : [];
+          
+          console.log('图表数据已更新:', monthlyData.value);
+          
+          // 确保数据加载后再更新图表
+          nextTick(() => {
+            if (!chart && chartContainer.value) {
+              initChart();
+            } else if (chart) {
+              updateChart();
+            }
+          });
+        } else {
+          throw new Error(res.message || '获取数据失败');
+        }
+      } catch (err: any) {
+        console.error('获取财务数据失败:', err);
+        error.value = true;
+        errorMessage.value = err.message || '获取数据失败，请重试';
+        
+        // 使用默认数据
+        setDefaultData();
+      } finally {
+        loading.value = false;
+      }
+    };
     
-    // 简化的月度数据
-    const monthlyData = [
-      { month: '1月', revenue: 980000, cost: 750000 },
-      { month: '2月', revenue: 1050000, cost: 790000 },
-      { month: '3月', revenue: 1120000, cost: 810000 },
-      { month: '4月', revenue: 1080000, cost: 820000 },
-      { month: '5月', revenue: 1150000, cost: 830000 },
-      { month: '6月', revenue: 1200000, cost: 840000 },
-      { month: '7月', revenue: 1250000, cost: 850000 }
-    ];
+    // 设置默认数据（当API请求失败时使用）
+    const setDefaultData = () => {
+      switch (selectedPeriod.value) {
+        case 'month':
+          totalRevenue.value = 1250000;
+          totalCost.value = 850000;
+          costBreakdown.value = [
+            { name: '人力成本', value: 480000, colorCode: '#5470c6' },
+            { name: '设备投入', value: 180000, colorCode: '#91cc75' },
+            { name: '药品耗材', value: 110000, colorCode: '#fac858' },
+            { name: '其他', value: 80000, colorCode: '#ee6666' }
+          ];
+          monthlyData.value = [
+            { month: '1月', revenue: 980000, cost: 750000 },
+            { month: '2月', revenue: 1050000, cost: 790000 },
+            { month: '3月', revenue: 1120000, cost: 810000 },
+            { month: '4月', revenue: 1080000, cost: 820000 },
+            { month: '5月', revenue: 1150000, cost: 830000 },
+            { month: '6月', revenue: 1200000, cost: 840000 },
+            { month: '7月', revenue: 1250000, cost: 850000 }
+          ];
+          break;
+        case 'quarter':
+          totalRevenue.value = 3450000;
+          totalCost.value = 2460000;
+          costBreakdown.value = [
+            { name: '人力成本', value: 1320000, colorCode: '#5470c6' },
+            { name: '设备投入', value: 510000, colorCode: '#91cc75' },
+            { name: '药品耗材', value: 370000, colorCode: '#fac858' },
+            { name: '其他', value: 250000, colorCode: '#ee6666' }
+          ];
+          // 复用月度数据但仅展示最近3个月
+          monthlyData.value = [
+            { month: '4月', revenue: 1080000, cost: 820000 },
+            { month: '5月', revenue: 1150000, cost: 830000 },
+            { month: '6月', revenue: 1200000, cost: 840000 }
+          ];
+          break;
+        case 'year':
+          totalRevenue.value = 14200000;
+          totalCost.value = 9800000;
+          costBreakdown.value = [
+            { name: '人力成本', value: 5500000, colorCode: '#5470c6' },
+            { name: '设备投入', value: 2100000, colorCode: '#91cc75' },
+            { name: '药品耗材', value: 1400000, colorCode: '#fac858' },
+            { name: '其他', value: 800000, colorCode: '#ee6666' }
+          ];
+          // 使用1-7月数据
+          monthlyData.value = [
+            { month: '1月', revenue: 980000, cost: 750000 },
+            { month: '2月', revenue: 1050000, cost: 790000 },
+            { month: '3月', revenue: 1120000, cost: 810000 },
+            { month: '4月', revenue: 1080000, cost: 820000 },
+            { month: '5月', revenue: 1150000, cost: 830000 },
+            { month: '6月', revenue: 1200000, cost: 840000 },
+            { month: '7月', revenue: 1250000, cost: 850000 }
+          ];
+          break;
+      }
+      
+      // 确保在设置默认数据后更新图表
+      nextTick(() => {
+        if (!chart && chartContainer.value) {
+          initChart();
+        } else if (chart) {
+          updateChart();
+        }
+      });
+    };
     
     // 初始化图表
     const initChart = () => {
       if (chartContainer.value) {
-        chart = echarts.init(chartContainer.value);
-        updateChart();
+        try {
+          // 如果已存在图表实例，先销毁
+          if (chart) {
+            chart.dispose();
+          }
+          chart = echarts.init(chartContainer.value);
+          console.log('图表初始化成功');
+          updateChart();
+        } catch (e) {
+          console.error('图表初始化失败:', e);
+        }
       }
     };
     
-    // 更新图表数据 - 简化版
+    // 更新图表数据
     const updateChart = () => {
       if (!chart) return;
       
+      if (monthlyData.value.length === 0) {
+        console.warn('图表数据为空，无法更新');
+        return;
+      }
+      
       const option = {
         tooltip: {
-          trigger: 'axis'
+          trigger: 'axis',
+          formatter: function(params: any[]) {
+            const revenue = params.find(p => p.seriesName === '收入');
+            const cost = params.find(p => p.seriesName === '成本');
+            
+            let html = `${params[0].axisValue}<br/>`;
+            if (revenue) {
+              html += `${revenue.marker} ${revenue.seriesName}: ${formatCurrency(revenue.value)}<br/>`;
+            }
+            if (cost) {
+              html += `${cost.marker} ${cost.seriesName}: ${formatCurrency(cost.value)}<br/>`;
+            }
+            
+            if (revenue && cost) {
+              const profit = revenue.value - cost.value;
+              const profitRoi = cost.value > 0 ? (profit / cost.value * 100).toFixed(1) : 0;
+              html += `利润: ${formatCurrency(profit)} (ROI: ${profitRoi}%)`;
+            }
+            
+            return html;
+          }
         },
         legend: {
           data: ['收入', '成本'],
@@ -144,7 +384,7 @@ export default defineComponent({
         },
         xAxis: {
           type: 'category',
-          data: monthlyData.map(item => item.month)
+          data: monthlyData.value.map(item => item.month)
         },
         yAxis: {
           type: 'value',
@@ -158,7 +398,7 @@ export default defineComponent({
           {
             name: '收入',
             type: 'bar',
-            data: monthlyData.map(item => item.revenue),
+            data: monthlyData.value.map(item => item.revenue),
             itemStyle: {
               color: '#5470c6'
             }
@@ -166,7 +406,7 @@ export default defineComponent({
           {
             name: '成本',
             type: 'bar',
-            data: monthlyData.map(item => item.cost),
+            data: monthlyData.value.map(item => item.cost),
             itemStyle: {
               color: '#91cc75'
             }
@@ -174,45 +414,60 @@ export default defineComponent({
         ]
       };
       
-      chart.setOption(option);
+      try {
+        chart.setOption(option, true);
+      } catch (e) {
+        console.error('设置图表选项失败:', e);
+      }
     };
     
-    // 处理周期变化 - 简化版
-    const handlePeriodChange = () => {
-      switch (selectedPeriod.value) {
-        case 'month':
-          totalRevenue.value = 1250000;
-          totalCost.value = 850000;
-          break;
-        case 'quarter':
-          totalRevenue.value = 3450000;
-          totalCost.value = 2460000;
-          break;
-        case 'year':
-          totalRevenue.value = 14200000;
-          totalCost.value = 9800000;
-          break;
+    // 确保图表正常显示
+    const ensureChartRendered = () => {
+      if (chart && chartContainer.value) {
+        // 强制重绘
+        chart.resize();
       }
-      
-      // 更新图表
-      updateChart();
     };
     
     // 监听窗口大小变化，调整图表大小
     const handleResize = () => {
-      chart?.resize();
+      if (chart) {
+        chart.resize();
+      }
     };
     
+    // 监听数据变化
+    watch(() => monthlyData.value, () => {
+      nextTick(() => {
+        if (chart) updateChart();
+      });
+    }, { deep: true });
+    
     onMounted(() => {
-      initChart();
+      // 先获取数据
+      fetchFinancialData();
+      
+      // 通过 nextTick 确保 DOM 已渲染
+      nextTick(() => {
+        // 延迟初始化，确保容器准备好
+        setTimeout(() => {
+          initChart();
+          // 再次延迟确保图表显示正常
+          setTimeout(ensureChartRendered, 300);
+        }, 100);
+      });
+      
       window.addEventListener('resize', handleResize);
     });
     
     // 组件卸载时移除事件监听
-    const beforeUnmount = () => {
+    onBeforeUnmount(() => {
       window.removeEventListener('resize', handleResize);
-      chart?.dispose();
-    };
+      if (chart) {
+        chart.dispose();
+        chart = null;
+      }
+    });
     
     return {
       chartContainer,
@@ -223,8 +478,11 @@ export default defineComponent({
       costBreakdown,
       costColors,
       formatCurrency,
-      handlePeriodChange,
-      beforeUnmount
+      loading,
+      error,
+      errorMessage,
+      fetchFinancialData,
+      handlePeriodChange
     };
   }
 });
@@ -237,6 +495,7 @@ export default defineComponent({
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   padding: 20px;
   margin-bottom: 20px;
+  min-height: 500px;
 }
 
 .card-header {
@@ -342,10 +601,82 @@ export default defineComponent({
   text-align: right;
 }
 
-@media (max-width: 768px) {
-  .key-metrics {
-    grid-template-columns: 1fr;
-    gap: 10px;
+/* 加载状态样式 */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid rgba(0, 0, 0, 0.1);
+  border-radius: 50%;
+  border-top-color: #1890ff;
+  animation: spin 1s ease-in-out infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
+}
+
+.loading-text {
+  color: #666;
+  font-size: 14px;
+}
+
+/* 错误状态样式 */
+.error-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+  color: #f5222d;
+}
+
+.error-icon {
+  font-size: 24px;
+  height: 40px;
+  width: 40px;
+  line-height: 40px;
+  border-radius: 50%;
+  background-color: #fff2f0;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.error-message {
+  color: #666;
+  margin-bottom: 16px;
+}
+
+.retry-button {
+  padding: 6px 16px;
+  background-color: #1890ff;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.retry-button:hover {
+  background-color: #40a9ff;
+}
+
+.chart-container {
+  width: 100%;
+  height: 300px; 
+  margin-bottom: 20px;
+  position: relative; /* 确保正确定位 */
+  overflow: hidden; /* 防止内容溢出 */
+  min-height: 300px; /* 确保最小高度 */
+  background-color: #fff; /* 设置背景色 */
 }
 </style>

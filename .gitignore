@@ -17,6 +17,8 @@ coverage
 /cypress/videos/
 /cypress/screenshots/
 
+db_scripts/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
