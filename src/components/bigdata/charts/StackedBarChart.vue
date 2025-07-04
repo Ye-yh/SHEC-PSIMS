@@ -68,13 +68,16 @@ export default defineComponent({
         },
         legend: {
           orient: legendPosition === 'bottom' ? 'horizontal' : 'vertical',
-          [legendPosition]: 10,
-          data: props.chartData.series.map(item => item.name)
+          [legendPosition]: legendPosition === 'right' ? '5%' : 30,
+          top: legendPosition === 'bottom' ? 'bottom' : 'middle',
+          data: props.chartData.series.map(item => item.name),
+          padding: [0, 0, 0, 0],
+          itemGap: 10
         },
         grid: {
           left: '3%',
-          right: '4%',
-          bottom: '3%',
+          right: legendPosition === 'right' ? '22%' : '4%',
+          bottom: legendPosition === 'bottom' ? '15%' : '3%',
           containLabel: true
         },
         xAxis: {
@@ -127,6 +130,7 @@ export default defineComponent({
 .chart-container {
   width: 100%;
   height: 100%;
-  min-height: 240px;
+  min-height: 280px;
+  padding-bottom: 20px;
 }
 </style>

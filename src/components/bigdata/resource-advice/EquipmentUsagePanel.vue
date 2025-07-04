@@ -10,8 +10,14 @@
           class="search-input" 
           placeholder="输入设备名称或ID"
         />
-        <button class="search-button" @click="searchEquipment">查询</button>
+        <button class="search-button" @click="searchEquipment" :disabled="loading">
+          {{ loading ? '加载中...' : '查询' }}
+        </button>
       </div>
+    </div>
+    
+    <div v-if="loading" class="loading-overlay">
+      <div class="loading-spinner"></div>
     </div>
     
     <div class="charts-container">
@@ -35,9 +41,10 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, reactive } from 'vue'
+import { defineComponent, ref, reactive, onMounted } from 'vue'
 import DonutChart from '@/components/bigdata/charts/DonutChart.vue'
 import StackedBarChart from '@/components/bigdata/charts/StackedBarChart.vue'
+import axios from 'axios'
 
 export default defineComponent({
   name: 'EquipmentUsagePanel',
@@ -47,6 +54,8 @@ export default defineComponent({
   },
   setup() {
     const searchQuery = ref('')
+    const loading = ref(false)
+    const departments = ref<string[]>([])
     
     // 设备使用率数据
     const equipmentUsageData = reactive({
@@ -77,15 +86,99 @@ export default defineComponent({
     const equipmentDistributionOptions = reactive({
       colors: ['#4282e6', '#63d954', '#ff7070'],
       legend: {
-        position: 'bottom'
+        position: 'right'
       },
       stacked: true
     })
     
-    const searchEquipment = () => {
-      console.log('搜索设备:', searchQuery.value)
-      // 这里可以添加API调用逻辑来获取搜索结果
+    // 加载设备使用情况数据
+    const loadEquipmentUsageData = async () => {
+      try {
+        loading.value = true
+        const response = await axios.get('/api/equipment/usage')
+        if (response.data.code === 0 && response.data.data) {
+          const data = response.data.data
+          equipmentUsageData.series = [
+            { name: '使用中', value: data.inUse || 0 },
+            { name: '闲置', value: data.idle || 0 },
+            { name: '维修中', value: data.inMaintenance || 0 }
+          ]
+        }
+      } catch (error) {
+        console.error('获取设备使用率数据失败:', error)
+      } finally {
+        loading.value = false
+      }
     }
+    
+    // 加载设备分布数据
+    const loadEquipmentDistributionData = async () => {
+      try {
+        loading.value = true
+        const response = await axios.get('/api/equipment/distribution')
+        if (response.data.code === 0 && response.data.data) {
+          const data = response.data.data
+          departments.value = data.departments || []
+          equipmentDistributionData.categories = departments.value
+          equipmentDistributionData.series = [
+            { name: '使用中', data: data.inUseByDept || [] },
+            { name: '闲置', data: data.idleByDept || [] },
+            { name: '维修中', data: data.maintenanceByDept || [] }
+          ]
+        }
+      } catch (error) {
+        console.error('获取设备分布数据失败:', error)
+      } finally {
+        loading.value = false
+      }
+    }
+    
+    // 搜索设备
+    const searchEquipment = async () => {
+      if (!searchQuery.value.trim()) {
+        // 如果搜索为空，加载所有数据
+        loadEquipmentUsageData()
+        loadEquipmentDistributionData()
+        return
+      }
+      
+      try {
+        loading.value = true
+        const response = await axios.get('/api/equipment/search', {
+          params: { keyword: searchQuery.value }
+        })
+        
+        if (response.data.code === 0 && response.data.data) {
+          const data = response.data.data
+          
+          // 更新设备使用率数据
+          equipmentUsageData.series = [
+            { name: '使用中', value: data.usageStats.inUse || 0 },
+            { name: '闲置', value: data.usageStats.idle || 0 },
+            { name: '维修中', value: data.usageStats.inMaintenance || 0 }
+          ]
+          
+          // 更新设备分布数据
+          departments.value = data.departments || []
+          equipmentDistributionData.categories = departments.value
+          equipmentDistributionData.series = [
+            { name: '使用中', data: data.distributionStats.inUseByDept || [] },
+            { name: '闲置', data: data.distributionStats.idleByDept || [] },
+            { name: '维修中', data: data.distributionStats.maintenanceByDept || [] }
+          ]
+        }
+      } catch (error) {
+        console.error('搜索设备失败:', error)
+      } finally {
+        loading.value = false
+      }
+    }
+    
+    onMounted(() => {
+      // 初始加载数据
+      loadEquipmentUsageData()
+      loadEquipmentDistributionData()
+    })
     
     return {
       searchQuery,
@@ -93,7 +186,8 @@ export default defineComponent({
       equipmentUsageOptions,
       equipmentDistributionData,
       equipmentDistributionOptions,
-      searchEquipment
+      searchEquipment,
+      loading
     }
   }
 })
@@ -153,6 +247,7 @@ export default defineComponent({
   display: flex;
   gap: 20px;
   margin-top: 20px;
+  position: relative;
 }
 
 .chart-wrapper {
@@ -165,6 +260,33 @@ export default defineComponent({
   margin-top: 0;
   margin-bottom: 15px;
   color: #333;
+}
+
+.loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #3498db;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
 @media (max-width: 768px) {
