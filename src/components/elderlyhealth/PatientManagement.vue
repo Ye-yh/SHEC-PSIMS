@@ -8,17 +8,17 @@
         v-model="searchQuery"
         placeholder="输入病人id"
       />
-      <button class="search-button" @click="handleSearch">搜索</button>
+      <button class="search-button" @click="searchPatient">搜索</button>
     </div>
     
     <div class="add-patient-section">
       <div class="section-title">新增主管病人</div>
       
       <div class="form-group">
-        <label>id：</label>
+        <label>病人id：</label>
         <input 
           type="text" 
-          v-model="newPatient.id" 
+          v-model="newPatient.patientId" 
           class="form-input"
         />
       </div>
@@ -32,36 +32,38 @@
         />
       </div>
       
-      <button class="add-button" @click="handleAddPatient">新增</button>
+      <button class="add-button" @click="addPatient">新增</button>
     </div>
     
     <div class="patient-list">
       <div class="list-header">
-        <div class="header-cell id-cell">id</div>
+        <div class="header-cell id-cell">病人id</div>
         <div class="header-cell name-cell">姓名</div>
         <div class="header-cell action-cell">操作</div>
       </div>
       
       <div 
-        v-for="patient in patients" 
-        :key="patient.id" 
+        v-for="patient in displayedPatients" 
+        :key="patient.patientId" 
         class="list-row"
       >
-        <div class="row-cell id-cell">{{ patient.id }}</div>
-        <div class="row-cell name-cell">{{ patient.name }}</div>
+        <div class="row-cell id-cell">{{ patient.patientId }}</div>
+        <div class="row-cell name-cell">{{ patient.name }}</div> 
         <div class="row-cell action-cell">
-          <button class="action-btn delete-btn" @click="handleDelete(patient.id)">删除</button>
-          <button class="action-btn view-btn" @click="handleViewRecord(patient.id)">查档</button>
-          <button class="action-btn delete-record-btn" @click="handleDeleteRecord(patient.id)">删档</button>
+          <button class="action-btn delete-btn" @click="deletePatient(patient.patientId)">删除</button>
+          <button class="action-btn view-btn" @click="handleViewRecord(patient.patientId)">查档</button>
+          <button class="action-btn delete-record-btn" @click="handleDeleteRecord(patient.patientId)">删档</button>
         </div>
       </div>
     </div>
+    <button class="refresh-button" @click="resetPatientList">刷新病人列表</button>
   </div>
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, reactive } from 'vue'
-import type { Patient } from '@/types/medical-advice'
+import { defineComponent, ref, reactive, watch } from 'vue'
+import type { Patient } from '@/types/patient-management'
+import axios from 'axios';
 
 export default defineComponent({
   name: 'PatientManagement',
@@ -69,57 +71,152 @@ export default defineComponent({
     patients: {
       type: Array as () => Patient[],
       default: () => []
+    },
+    doctorId: { // 添加医生ID作为prop
+      type: Number,
+      required: true
     }
   },
-  emits: ['add-patient', 'search-patient', 'delete-patient', 'view-record', 'delete-record'],
+  emits: ['add-patient', 'search-patient', 'delete-patient', 'view-record', 'delete-record', 'update-patients'],
   setup(props, { emit }) {
     const searchQuery = ref('')
-    
+
     const newPatient = reactive({
-      id: '',
+      patientId: '',
       name: ''
     })
     
+    // 创建用于显示的病人列表
+    const displayedPatients = ref<Patient[]>([]);
+    
+    // 初始化时设置显示全部病人
+    displayedPatients.value = [...props.patients];
+    
+    // 监听props.patients变化（父组件更新时）
+    watch(() => props.patients, (newPatients) => {
+      displayedPatients.value = [...newPatients];
+    });
+
+    // 加载病人列表
+    const loadPatients = async () => {
+      try {
+        const response = await axios.get(
+          `http://localhost:8080/patient-management/patients?doctorId=${props.doctorId}`
+        );
+        emit('update-patients', response.data || []);
+      } catch (error) {
+        console.error('加载病人列表失败:', error);
+      }
+    };
+
     // 处理搜索
-    const handleSearch = () => {
-      emit('search-patient', searchQuery.value)
-    }
+    const searchPatient = async () => {
+      try {
+        const patientId = Number(searchQuery.value);
+        if (isNaN(patientId)) {
+          alert('请输入有效的病人ID');
+          return;
+        }
+        
+        // 先在本地查找
+        const localPatient = props.patients.find(p => p.patientId === patientId);
+        if (localPatient) {
+          displayedPatients.value = [localPatient];
+          return;
+        }
+        
+        // 本地未找到则调用API
+        const response = await axios.get(
+          `http://localhost:8080/patient-management/patient?doctorId=${props.doctorId}&patientId=${patientId}`
+        );
+        
+        if (response.data && response.data.patientId) {
+          // 只显示搜索到的病人
+          displayedPatients.value = [response.data];
+        } else {
+          displayedPatients.value = [];
+          alert('未找到该病人');
+        }
+      } catch (error) {
+        console.error('搜索失败:', error);
+        displayedPatients.value = [];
+      }
+    };
+
+    //重置病人列表为全部病人
+    const resetPatientList = () => {
+      displayedPatients.value = [...props.patients];
+      searchQuery.value = ''; // 清空搜索框
+    };
     
     // 处理添加患者
-    const handleAddPatient = () => {
-      if (!newPatient.id || !newPatient.name) {
-        alert('请填写完整的病人信息')
-        return
+    const addPatient = async () => {
+      // 检查必填字段是否填写完整
+      if (!newPatient.patientId || !newPatient.name) {
+        alert('请填写完整的病人信息');
+        return;
       }
-      
-      emit('add-patient', { ...newPatient })
-      
-      // 清空表单
-      newPatient.id = ''
-      newPatient.name = ''
-    }
+
+      try {
+        // 转换为数字类型
+        const patientId = Number(newPatient.patientId);
+    
+        const response = await axios.post('http://localhost:8080/patient-management', {
+          patientId, // 使用转换后的数字
+          name: newPatient.name,
+          doctorId: props.doctorId
+        });
+    
+        // 仅触发事件，不直接修改props
+        emit('add-patient', {
+          patientId: response.data.patientId || patientId,
+          name: response.data.name || newPatient.name
+        });
+
+        // 清空表单，以便下一次添加
+        newPatient.patientId = '';
+        newPatient.name = '';
+
+      }catch(error) {
+        // 捕获异常并打印错误信息
+        console.error('添加失败:', error);
+        alert('添加失败，请稍后再试');
+      }
+    };
     
     // 处理删除患者
-    const handleDelete = (patientId: number) => {
-      emit('delete-patient', patientId)
-    }
+    const deletePatient = async (patientId: number) => {
+      // 添加确认对话框
+      if (!confirm(`确定要删除ID为${patientId}的患者吗？`)) {
+        return;
+      }
+      try {
+        await axios.delete(`http://localhost:8080/patient-management?doctorId=${props.doctorId}&patientId=${patientId}`);
+        emit('delete-patient', patientId);
+      } catch (error) {
+        console.error('删除失败:', error);
+      }
+    };
     
-    // 处理查看患者健康档案
+    // 触发查看记录事件
     const handleViewRecord = (patientId: number) => {
-      emit('view-record', patientId)
-    }
+      emit('view-record', patientId);
+    };
     
-    // 处理删除患者健康档案
+    // 触发删除记录事件
     const handleDeleteRecord = (patientId: number) => {
-      emit('delete-record', patientId)
-    }
+      emit('delete-record', patientId);
+    };
     
     return {
       searchQuery,
       newPatient,
-      handleSearch,
-      handleAddPatient,
-      handleDelete,
+      displayedPatients,
+      loadPatients,
+      searchPatient,
+      resetPatientList,
+      addPatient,
+      deletePatient,
       handleViewRecord,
       handleDeleteRecord
     }
@@ -172,7 +269,7 @@ export default defineComponent({
 }
 
 .form-group label {
-  width: 60px;
+  width: 65px;
   text-align: right;
   margin-right: 10px;
 }
@@ -214,7 +311,7 @@ export default defineComponent({
 }
 
 .id-cell {
-  width: 50px;
+  width: 65px;
 }
 
 .name-cell {
@@ -255,5 +352,16 @@ export default defineComponent({
 .delete-record-btn:hover {
   color: #ff4d4f;
   border-color: #ff4d4f;
+}
+
+.refresh-button {
+  padding: 0 15px;
+  height: 36px;
+  background: #1890ff;
+  border: none;
+  border-radius: 4px;
+  color: white;
+  cursor: pointer;
+  margin-top: 20px;
 }
 </style>

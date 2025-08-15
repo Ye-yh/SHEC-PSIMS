@@ -1,14 +1,10 @@
-export interface Patient {
-  id: number;
-  name: string;
-}
-
 export interface MedicalAdvice {
-  id: number | string;
+  prescriptionId: number | string;
   patientId: number | string;
+  recordId:number | string;
   name: string;
-  medication: string;
-  notes: string;
+  medicationInfo: string;
+  note: string;
   startDate: string;
   endDate: string;
   createTime: string;

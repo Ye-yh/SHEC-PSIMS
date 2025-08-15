@@ -4,9 +4,20 @@
     <div class="detail-header">
       <div class="header-title">病人医嘱信息</div>
       <div class="header-actions">
-        <button class="action-btn edit-btn" @click="handleEdit">修改医嘱</button>
-        <button class="action-btn delete-btn" @click="handleDelete">删除医嘱</button>
-        <button class="action-btn send-btn" @click="handleSend">发送医嘱</button>
+        <button class="action-btn back-btn" @click="handleBack">返回列表</button>
+        <!-- 仅在医生模式下显示的按钮 -->
+        <button v-if="mode === 'doctor'"
+          class="action-btn edit-btn" 
+          @click="handleEdit">修改医嘱</button>
+        <button v-if="mode === 'doctor'"
+          class="action-btn delete-btn" 
+          @click="handleDelete">删除医嘱</button>
+        <button v-if="mode === 'doctor'"
+          class="action-btn send-btn" 
+          @click="handleSend">发送医嘱</button>
+        <button v-if="mode === 'doctor'"
+          class="action-btn cancel-btn" 
+          @click="handleCancel">取消</button> 
       </div>
     </div>
     
@@ -14,11 +25,15 @@
       <table class="detail-table">
         <tr>
           <td class="label-cell">医嘱id</td>
-          <td class="value-cell">{{ advice.id }}</td>
+          <td class="value-cell">{{ advice.prescriptionId }}</td>
         </tr>
         <tr>
           <td class="label-cell">病人id</td>
           <td class="value-cell">{{ advice.patientId }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">病历id</td>
+          <td class="value-cell">{{ advice.recordId }}</td>
         </tr>
         <tr>
           <td class="label-cell">姓名</td>
@@ -26,14 +41,14 @@
         </tr>
         <tr>
           <td class="label-cell">用药说明</td>
-          <td class="value-cell medication-cell">
-            <pre>{{ advice.medication }}</pre>
+          <td class="value-cell medicationInfo-cell">
+            <pre>{{ advice.medicationInfo }}</pre>
           </td>
         </tr>
         <tr>
           <td class="label-cell">其余备注</td>
-          <td class="value-cell notes-cell">
-            <pre>{{ advice.notes }}</pre>
+          <td class="value-cell note-cell">
+            <pre>{{ advice.note }}</pre>
           </td>
         </tr>
         <tr>
@@ -52,6 +67,14 @@
           <td class="label-cell">更新时间</td>
           <td class="value-cell">{{ advice.updateTime }}</td>
         </tr>
+        <tr v-if="mode === 'doctor' && advice.sent !== undefined">
+          <td class="label-cell">发送状态</td>
+          <td class="value-cell">{{ advice.sent ? '已发送' : '未发送' }}</td>
+        </tr>
+        <tr v-if="mode === 'doctor' && advice.sendTime">
+          <td class="label-cell">发送时间</td>
+          <td class="value-cell">{{ formatDate(advice.sendTime) }}</td>
+        </tr>
       </table>
     </div>
   </div>
@@ -66,10 +89,28 @@ export default defineComponent({
     advice: {
       type: Object,
       required: true
+    },
+    // 添加mode属性
+    mode: {
+      type: String,
+      default: 'doctor' // 不同用户视图渲染不同按钮，默认doctor
     }
   },
-  emits: ['edit', 'delete', 'send'],
+  emits: ['edit', 'delete', 'send', 'cancel', 'back-to-list'],
   setup(props, { emit }) {
+    // 格式化日期
+    const formatDate = (dateString: string | Date) => {
+      if (!dateString) return '';
+      const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
+      return date.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    };
+
     // 处理编辑
     const handleEdit = () => {
       emit('edit', props.advice)
@@ -77,18 +118,31 @@ export default defineComponent({
     
     // 处理删除
     const handleDelete = () => {
-      emit('delete', props.advice.id)
+      emit('delete', props.advice.prescriptionId)
     }
     
     // 处理发送
     const handleSend = () => {
-      emit('send', props.advice.id)
+      emit('send', props.advice.prescriptionId)
+    }
+    
+    // 处理取消
+    const handleCancel = () => {
+      emit('cancel') 
+    }
+
+    // 返回列表
+    const handleBack = () => {
+      emit('back-to-list')
     }
     
     return {
+      formatDate,
       handleEdit,
       handleDelete,
-      handleSend
+      handleSend,
+      handleCancel,
+      handleBack
     }
   }
 })
@@ -143,6 +197,20 @@ export default defineComponent({
   color: white;
 }
 
+.cancel-btn {
+  background-color: #f0f0f0;
+  color: #333;
+}
+
+.cancel-btn:hover {
+  background-color: #e0e0e0;
+}
+
+.back-btn {
+  background-color: #8c8c8c;
+  color: white;
+}
+
 .detail-content {
   width: 100%;
   overflow-x: auto;
@@ -172,13 +240,13 @@ export default defineComponent({
   color: #333;
 }
 
-.medication-cell, .notes-cell {
+.medicationInfo-cell, .note-cell {
   min-height: 80px;
   max-width: 600px;
   vertical-align: top;
 }
 
-.medication-cell pre, .notes-cell pre {
+.medicationInfo-cell pre, .note-cell pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;

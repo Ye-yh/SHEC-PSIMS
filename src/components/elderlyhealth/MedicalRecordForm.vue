@@ -1,8 +1,7 @@
-<!-- filepath: e:\vuework\SHEC-PSIMS\SHEC-PSIMS\src\components\elderlyhealth\MedicalRecordForm.vue -->
 <template>
   <div class="medical-record-form">
     <div class="form-header">
-      <h2 class="form-title">{{ isCreateMode ? '电子病历建设' : '修改电子病历' }}</h2>
+      <div class="header-title">{{ isCreateMode ? '新建电子病历' : '修改电子病历' }}</div>
     </div>
     
     <div class="form-content">
@@ -11,7 +10,7 @@
           <label>病历id：</label>
           <input 
             type="text" 
-            v-model="formData.id"
+            v-model="formData.recordId"
             class="form-input"
             :disabled="!isCreateMode"
           />
@@ -64,6 +63,7 @@
             v-model="formData.diagnosis"
             class="form-textarea"
             placeholder="请输入诊断信息"
+            rows="5"
           ></textarea>
         </div>
       </div>
@@ -72,9 +72,10 @@
         <div class="form-group full-width">
           <label>治疗方案：</label>
           <textarea 
-            v-model="formData.treatment"
+            v-model="formData.treatmentPlan"
             class="form-textarea"
             placeholder="请输入治疗方案"
+            rows="5"
           ></textarea>
         </div>
       </div>
@@ -100,96 +101,96 @@
           />
         </div>
       </div>
-    </div>
     
-    <div class="form-actions">
-      <button 
-        class="btn btn-primary" 
-        @click="handleSubmit"
-      >
-        {{ isCreateMode ? '新建病历档案' : '修改病历档案' }}
-      </button>
-      
-      <button 
-        class="btn btn-cancel" 
-        @click="handleCancel"
-      >
-        取消
-      </button>
+      <div class="form-actions">
+        <button class="action-btn save-btn" @click="handleSubmit">
+          {{ isCreateMode ? '新建电子病历' : '修改电子病历' }}
+        </button>
+        <button class="action-btn cancel-btn" @click="handleCancel">取消</button>
+      </div>
     </div>
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent, ref, reactive, computed, watch } from 'vue'
+import type { MedicalRecordFormData } from '@/types/medical-record'
+import axios from 'axios';
 
 export default defineComponent({
   name: 'MedicalRecordForm',
   props: {
     record: {
-      type: Object,
+      type: Object as () => MedicalRecordFormData | null,
       default: null
     },
     mode: {
-      type: String,
+      type: String as () => 'create' | 'edit',
       default: 'create'
     }
   },
-  emits: ['save-record', 'update-record', 'cancel'],
+  emits: ['save', 'update', 'cancel'],
   setup(props, { emit }) {
-    // 表单数据
-    type FormData = {
-      id: string;
-      patientId: string;
-      name: string;
-      gender: string;
-      age: string;
-      diagnosis: string;
-      treatment: string;
-      createTime: string;
-      updateTime: string;
-      [key: string]: string; // 添加索引签名以允许通过字符串索引
-    }
-    const formData = reactive<FormData>({
-      id: '',
+    // 创建一个初始表单数据
+    const createEmptyForm = (): MedicalRecordFormData => ({
+      recordId: '',
       patientId: '',
       name: '',
       gender: '',
       age: '',
       diagnosis: '',
-      treatment: '',
+      treatmentPlan: '',
       createTime: '',
       updateTime: ''
     })
+    // 表单数据
+    const formData = reactive<MedicalRecordFormData>(createEmptyForm());
+
+    // 是否为创建模式
     const isCreateMode = computed(() => props.mode === 'create')
     
     // 当props.record变化时，更新表单数据
     watch(() => props.record, (newValue) => {
       if (newValue) {
-        Object.assign(formData, newValue)
+        Object.assign(formData, newValue);
       } else {
-        Object.keys(formData).forEach(key => {
-          formData[key as keyof FormData] = ''
-        })
+        // 重置表单
+        Object.assign(formData, createEmptyForm());
       }
-    }, { immediate: true, deep: true })
+    }, { immediate: true, deep: true });
     
-    // 表单提交处理
+    // 提交表单
     const handleSubmit = () => {
-      // 简单表单验证
+      // 表单验证
+      if (!formData.patientId) {
+        alert('请输入病人ID')
+        return
+      }
+      
       if (!formData.name) {
         alert('请输入患者姓名')
         return
       }
+
+      if (!formData.diagnosis) {
+        alert('请输入诊断信息')
+        return
+      }
       
+      if (!formData.treatmentPlan) {
+        alert('请输入治疗方案')
+        return
+      }
+      
+      // 根据模式提交表单
       if (isCreateMode.value) {
-        emit('save-record', { ...formData })
+        emit('save', formData)
       } else {
-        emit('update-record', { ...formData })
+        emit('update', formData)
       }
     }
     
-    // 取消
+    // 取消操作
     const handleCancel = () => {
       emit('cancel')
     }
@@ -202,30 +203,6 @@ export default defineComponent({
     }
   }
 })
-// TypeScript interfaces for props and emits
-interface MedicalRecord {
-  id: string;
-  patientId: string;
-  name: string;
-  gender: string;
-  age: string;
-  diagnosis: string;
-  treatment: string;
-  createTime: string;
-  updateTime: string;
-  [key: string]: string;
-}
-
-interface MedicalRecordFormProps {
-  record: MedicalRecord | null;
-  mode: string;
-}
-
-interface MedicalRecordFormEmits {
-  (e: 'save-record', record: MedicalRecord): void;
-  (e: 'update-record', record: MedicalRecord): void;
-  (e: 'cancel'): void;
-}
 </script>
 
 <style scoped>
@@ -238,14 +215,14 @@ interface MedicalRecordFormEmits {
 
 .form-header {
   margin-bottom: 20px;
-  padding-bottom: 15px;
   border-bottom: 1px solid #eee;
+  padding-bottom: 15px;
 }
 
-.form-title {
+.header-title {
   font-size: 18px;
   font-weight: 500;
-  margin: 0;
+  color: #333;
 }
 
 .form-content {
@@ -256,7 +233,7 @@ interface MedicalRecordFormEmits {
 
 .form-row {
   display: flex;
-  gap: 15px;
+  gap: 20px;
 }
 
 .form-group {
@@ -265,34 +242,32 @@ interface MedicalRecordFormEmits {
   flex: 1;
 }
 
-.form-group.full-width {
-  flex: 1 0 100%;
-}
-
 .form-group label {
   margin-bottom: 8px;
   color: #333;
   font-size: 14px;
 }
 
+.form-group.full-width {
+  flex: 0 0 100%;
+}
+
 .form-input {
   height: 36px;
   border: 1px solid #d9d9d9;
   border-radius: 4px;
-  padding: 0 12px;
+  padding: 0 10px;
 }
 
 .form-textarea {
   border: 1px solid #d9d9d9;
   border-radius: 4px;
-  padding: 8px 12px;
-  min-height: 80px;
+  padding: 8px 10px;
   resize: vertical;
 }
 
-.form-input:disabled, .form-textarea:disabled {
+.form-input:disabled {
   background-color: #f5f5f5;
-  color: #999;
   cursor: not-allowed;
 }
 
@@ -300,35 +275,34 @@ interface MedicalRecordFormEmits {
   display: flex;
   justify-content: center;
   gap: 15px;
-  margin-top: 20px;
+  margin-top: 10px;
   padding-top: 20px;
   border-top: 1px solid #eee;
 }
 
-.btn {
+.action-btn {
   padding: 8px 20px;
   border-radius: 4px;
   cursor: pointer;
-  border: none;
   font-size: 14px;
-  transition: background-color 0.3s;
+  border: none;
 }
 
-.btn-primary {
+.save-btn {
   background-color: #1890ff;
-  color: #fff;
+  color: white;
 }
 
-.btn-primary:hover {
+.save-btn:hover {
   background-color: #40a9ff;
 }
 
-.btn-cancel {
+.cancel-btn {
   background-color: #f0f0f0;
   color: #333;
 }
 
-.btn-cancel:hover {
+.cancel-btn:hover {
   background-color: #e0e0e0;
 }
 

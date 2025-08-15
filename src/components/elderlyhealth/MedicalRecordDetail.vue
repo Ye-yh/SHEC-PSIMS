@@ -1,59 +1,65 @@
-<!-- filepath: e:\vuework\SHEC-PSIMS\SHEC-PSIMS\src\components\elderlyhealth\MedicalRecordDetail.vue -->
 <template>
   <div class="medical-record-detail">
     <div class="detail-header">
-      <h2 class="detail-title">病人电子病历</h2>
-      <div class="action-buttons">
-        <button class="action-btn edit-btn" @click="handleEdit">改档</button>
-        <button class="action-btn delete-btn" @click="handleDelete">删除</button>
+      <div class="header-title">病人电子病历</div>
+      <div class="header-actions">
+        <button class="action-btn back-btn" @click="handleBack">返回列表</button>
+        <!-- 仅在医生模式下显示的按钮 -->
+        <button v-if="mode === 'doctor'"
+          class="action-btn edit-btn" 
+          @click="handleEdit">修改</button>
+        <button v-if="mode === 'doctor'"
+          class="action-btn delete-btn" 
+          @click="handleDelete">删除</button>
+        <button v-if="mode === 'doctor'"
+          class="action-btn cancel-btn" 
+          @click="handleCancel">取消</button>
       </div>
     </div>
     
     <div class="detail-content">
-      <div class="detail-row">
-        <div class="detail-label">病历id：</div>
-        <div class="detail-value">{{ record.id }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">病人id：</div>
-        <div class="detail-value">{{ record.patientId }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">姓名：</div>
-        <div class="detail-value">{{ record.name }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">性别：</div>
-        <div class="detail-value">{{ record.gender }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">年龄：</div>
-        <div class="detail-value">{{ record.age }}</div>
-      </div>
-      
-      <div class="detail-row diagnosis-row">
-        <div class="detail-label">诊断信息：</div>
-        <div class="detail-value">{{ record.diagnosis || '无' }}</div>
-      </div>
-      
-      <div class="detail-row treatment-row">
-        <div class="detail-label">治疗方案：</div>
-        <div class="detail-value">{{ record.treatment || '无' }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">创建时间：</div>
-        <div class="detail-value">{{ record.createTime }}</div>
-      </div>
-      
-      <div class="detail-row">
-        <div class="detail-label">更新时间：</div>
-        <div class="detail-value">{{ record.updateTime }}</div>
-      </div>
+      <table class="detail-table">
+        <tr>
+          <td class="label-cell">病历id</td>
+          <td class="value-cell">{{ record.recordId }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">病人id</td>
+          <td class="value-cell">{{ record.patientId }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">姓名</td>
+          <td class="value-cell">{{ record.name }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">性别</td>
+          <td class="value-cell">{{ record.gender }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">年龄</td>
+          <td class="value-cell">{{ record.age }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">诊断信息</td>
+          <td class="value-cell diagnosis-cell">
+            <pre>{{ record.diagnosis }}</pre>
+          </td>
+        </tr>
+        <tr>
+          <td class="label-cell">治疗方案</td>
+          <td class="value-cell treatmentPlan-cell">
+            <pre>{{ record.treatmentPlan }}</pre>
+          </td>
+        </tr>
+        <tr>
+          <td class="label-cell">创建时间</td>
+          <td class="value-cell">{{ record.createTime }}</td>
+        </tr>
+        <tr>
+          <td class="label-cell">更新时间</td>
+          <td class="value-cell">{{ record.updateTime }}</td>
+        </tr>
+      </table>
     </div>
   </div>
 </template>
@@ -66,24 +72,41 @@ export default defineComponent({
   props: {
     record: {
       type: Object,
-      required: true
+      required: true,
+    },
+    // 添加mode属性
+    mode: {
+      type: String,
+      default: 'doctor' // 不同用户视图渲染不同按钮，默认doctor
     }
   },
-  emits: ['edit-record', 'delete-record'],
+  emits: ['edit', 'delete', 'cancel', 'back-to-list'],
   setup(props, { emit }) {
-    // 编辑病历
+    // 处理编辑
     const handleEdit = () => {
-      emit('edit-record', props.record)
+      emit('edit', props.record)
     }
     
-    // 删除病历
+    // 处理删除
     const handleDelete = () => {
-      emit('delete-record', props.record.id)
+      emit('delete', props.record)
+    }
+
+    // 处理取消
+    const handleCancel = () => {
+      emit('cancel')
+    }
+
+    // 返回列表
+    const handleBack = () => {
+      emit('back-to-list')
     }
     
     return {
       handleEdit,
-      handleDelete
+      handleDelete,
+      handleCancel,
+      handleBack
     }
   }
 })
@@ -102,28 +125,25 @@ export default defineComponent({
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #eee;
 }
 
-.detail-title {
+.header-title {
   font-size: 18px;
   font-weight: 500;
-  margin: 0;
+  color: #333;
 }
 
-.action-buttons {
+.header-actions {
   display: flex;
   gap: 10px;
 }
 
 .action-btn {
-  padding: 6px 12px;
-  border: none;
+  padding: 5px 10px;
   border-radius: 4px;
   cursor: pointer;
   font-size: 14px;
-  transition: background-color 0.3s;
+  border: none;
 }
 
 .edit-btn {
@@ -131,56 +151,64 @@ export default defineComponent({
   color: white;
 }
 
-.edit-btn:hover {
-  background-color: #73d13d;
-}
-
 .delete-btn {
   background-color: #ff4d4f;
   color: white;
 }
 
-.delete-btn:hover {
-  background-color: #ff7875;
+.cancel-btn {
+  background-color: #f0f0f0;
+  color: #333;
+}
+
+.cancel-btn:hover {
+  background-color: #e0e0e0;
+}
+
+.back-btn {
+  background-color: #8c8c8c;
+  color: white;
 }
 
 .detail-content {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
+  width: 100%;
+  overflow-x: auto;
 }
 
-.detail-row {
-  display: flex;
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.detail-table tr {
   border-bottom: 1px solid #f0f0f0;
-  padding-bottom: 10px;
 }
 
-.detail-row.diagnosis-row,
-.detail-row.treatment-row {
-  flex-direction: column;
+.detail-table td {
+  padding: 12px 8px;
 }
 
-.detail-label {
+.label-cell {
   width: 100px;
-  color: #666;
   font-weight: 500;
-  flex-shrink: 0;
-  padding: 5px 0;
-}
-
-.detail-value {
   color: #333;
-  flex-grow: 1;
-  padding: 5px 0;
+  vertical-align: top;
 }
 
-.diagnosis-row .detail-value,
-.treatment-row .detail-value {
-  margin-top: 5px;
-  padding: 10px;
-  background-color: #f9f9f9;
-  border-radius: 4px;
-  min-height: 60px;
+.value-cell {
+  color: #333;
+}
+
+.diagnosis-cell, .treatmentPlan-cell {
+  min-height: 80px;
+  max-width: 600px;
+  vertical-align: top;
+}
+
+.diagnosis-cell pre, .treatmentPlan-cell pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
 }
 </style>

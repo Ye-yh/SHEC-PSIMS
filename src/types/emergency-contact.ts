@@ -1,13 +1,8 @@
-export interface Patient {
-  id: number;
-  name: string;
-}
-
 export interface EmergencyContact {
-  id: number;
-  patientId: number;
-  patientName: string;
+  contactId: number | string;
+  patientId: number | string;
   name: string;
-  phone: string;
-  relationship: string;
+  contactName: string;
+  contactPhone: string;
+  relation: string;
 }

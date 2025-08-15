@@ -10,7 +10,7 @@
         <div class="form-group">
           <label>医嘱id：</label>
           <input 
-            v-model="formData.id"
+            v-model="formData.prescriptionId"
             type="text"
             class="form-input"
             :disabled="!isCreateMode"
@@ -28,6 +28,16 @@
         </div>
         
         <div class="form-group">
+          <label>病历id：</label>
+          <input 
+            v-model="formData.recordId"
+            type="text"
+            class="form-input"
+            :disabled="!isCreateMode"
+          />
+        </div>
+
+        <div class="form-group">
           <label>姓名：</label>
           <input 
             v-model="formData.name"
@@ -41,7 +51,7 @@
         <div class="form-group full-width">
           <label>用药说明：</label>
           <textarea 
-            v-model="formData.medication"
+            v-model="formData.medicationInfo"
             class="form-textarea"
             placeholder="请输入详细的用药说明"
             rows="5"
@@ -53,7 +63,7 @@
         <div class="form-group full-width">
           <label>其余备注：</label>
           <textarea 
-            v-model="formData.notes"
+            v-model="formData.note"
             class="form-textarea"
             placeholder="请输入其他注意事项"
             rows="3"
@@ -133,11 +143,12 @@ export default defineComponent({
   setup(props, { emit }) {
     // 创建一个初始表单数据
     const createEmptyForm = (): MedicalAdvice => ({
-      id: '', // 空字符串是 string 类型，兼容 string | number
+      prescriptionId: '', // 空字符串是 string 类型，兼容 string | number
       patientId: '', // 空字符串是 string 类型，兼容 string | number
+      recordId: '', // 空字符串是 string 类型，兼容 string | number
       name: '',
-      medication: '',
-      notes: '',
+      medicationInfo: '',
+      note: '',
       startDate: '',
       endDate: '',
       createTime: '',
@@ -149,7 +160,6 @@ export default defineComponent({
     
     // 是否为创建模式
     const isCreateMode = computed(() => props.mode === 'create');
-    
 
     // 当props.advice变化时，更新表单数据
     watch(() => props.advice, (newValue) => {
@@ -157,8 +167,8 @@ export default defineComponent({
         // 使用类型安全的方式来复制属性值
         Object.keys(newValue).forEach(key => {
           const typedKey = key as keyof MedicalAdvice;
-          // 对于id和patientId字段，确保处理联合类型
-          if (typedKey === 'id' || typedKey === 'patientId') {
+          // 对于prescriptionId、patientId和recordId字段，确保处理联合类型
+          if (typedKey === 'prescriptionId' || typedKey === 'patientId' || typedKey === 'recordId') {
             // 始终将这些字段转换为字符串，确保v-model绑定安全
             formData[typedKey] = String(newValue[typedKey]);
           } else {
@@ -171,7 +181,7 @@ export default defineComponent({
         const emptyForm = createEmptyForm();
         Object.keys(emptyForm).forEach(key => {
           const typedKey = key as keyof MedicalAdvice;
-          if (typedKey === 'id' || typedKey === 'patientId') {
+          if (typedKey === 'prescriptionId' || typedKey === 'patientId' || typedKey === 'recordId') {
             formData[typedKey] = String(emptyForm[typedKey]);
           } else {
             formData[typedKey] = emptyForm[typedKey];
@@ -179,49 +189,52 @@ export default defineComponent({
         });
       }
     }, { immediate: true, deep: true });
-    
 
     // 提交表单
     const handleSubmit = () => {
-    // 表单验证
-    if (!formData.name) {
+      // 表单验证
+      if (!formData.name) {
         alert('请输入患者姓名')
         return
-    }
+      }
     
-    if (!formData.medication) {
+      if (!formData.medicationInfo) {
         alert('请输入用药说明')
         return
-    }
+      }
     
-    if (!formData.startDate) {
+      if (!formData.startDate) {
         alert('请选择开始日期')
         return
-    }
+      }
     
-    if (!formData.endDate) {
+      if (!formData.endDate) {
         alert('请选择结束日期')
         return
-    }
+      }
     
-    // 处理数据类型转换
-    const processedData = { ...formData };
+      // 处理数据类型转换
+      const processedData = { ...formData };
     
-    // 尝试将id和patientId转换为数字（如果它们是数字形式的字符串）
-    if (typeof processedData.id === 'string' && !isNaN(Number(processedData.id)) && processedData.id.trim() !== '') {
-        processedData.id = Number(processedData.id);
-    }
+      // 尝试将prescriptionId、patientId和recordId转换为数字（如果它们是数字形式的字符串）
+      if (typeof processedData.prescriptionId === 'string' && !isNaN(Number(processedData.prescriptionId)) && processedData.prescriptionId.trim() !== '') {
+        processedData.prescriptionId = Number(processedData.prescriptionId);
+      }
     
-    if (typeof processedData.patientId === 'string' && !isNaN(Number(processedData.patientId)) && processedData.patientId.trim() !== '') {
+      if (typeof processedData.patientId === 'string' && !isNaN(Number(processedData.patientId)) && processedData.patientId.trim() !== '') {
         processedData.patientId = Number(processedData.patientId);
-    }
+      }
+
+      if (typeof processedData.recordId === 'string' && !isNaN(Number(processedData.recordId)) && processedData.recordId.trim() !== '') {
+        processedData.recordId = Number(processedData.recordId);
+      }
     
-    // 根据模式提交表单
-    if (isCreateMode.value) {
+      // 根据模式提交表单
+      if (isCreateMode.value) {
         emit('save', processedData)
-    } else {
+      } else {
         emit('update', processedData)
-    }
+      }
     }
     
     // 取消操作
